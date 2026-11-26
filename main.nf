@@ -124,20 +124,20 @@ workflow {
 targetasm — Reference-independent target eukaryotic genome assembly from mixed HiFi reads
 
 Usage (single sample or multi-sample):
-  nextflow run Yixuan39/targetasm -profile <apptainer|singularity|docker|conda> \\
+  nextflow run Yixuan39/targetasm -profile <singularity|apptainer|docker|conda> \\
     --reads <reads.fastq.gz> \\
     --gx_db <fcs-gx-db-dir> \\
     --tax_id <ncbi_tax_id> \\
     --outdir results
 
-  nextflow run Yixuan39/targetasm -profile <apptainer|singularity|docker|conda> \\
+  nextflow run Yixuan39/targetasm -profile <singularity|apptainer|docker|conda> \\
     --input samplesheet.csv \\
     --gx_db <fcs-gx-db-dir> \\
     --tax_id <ncbi_tax_id> \\
     --outdir results
 
 Standalone FASTA quality table (-entry QC):
-  nextflow run Yixuan39/targetasm -entry QC -profile <apptainer|singularity|docker|conda> \\
+  nextflow run Yixuan39/targetasm -entry QC -profile <singularity|apptainer|docker|conda> \\
     --fasta '/path/to/*.fasta.gz' \\
     --quality_library /path/to/lineage_db \\
     --quality_lineage <lineage> \\
@@ -226,7 +226,7 @@ workflow QC {
 targetasm -entry QC — Standalone assembly quality table (Compleasm/BUSCO + QUAST)
 
 Usage:
-  nextflow run Yixuan39/targetasm -entry QC -profile <apptainer|singularity|docker|conda> \\
+  nextflow run Yixuan39/targetasm -entry QC -profile <singularity|apptainer|docker|conda> \\
     --fasta '/path/to/*.fasta.gz' \\
     --quality_library /path/to/lineage_db \\
     --quality_lineage <lineage> \\

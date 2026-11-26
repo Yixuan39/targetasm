@@ -19,7 +19,7 @@ Reference-independent target eukaryotic genome assembly from mixed PacBio HiFi r
 ## Requirements
 
 - Nextflow `>= 24.04`
-- Container runtime (`apptainer`, `singularity`, or `docker`) or `conda`
+- Container runtime (`singularity`, `apptainer`, or `docker`) or `conda`
 - NCBI FCS-GX database (~470 GB; [FCS-GX quickstart](https://github.com/ncbi/fcs/wiki/FCS-GX-quickstart)) and ~500 GB RAM for FCS-GX screening tasks
 - Optional local lineage database for `compleasm` (`compleasm download <lineage> -L <dir>`) or `busco` (`busco --download <lineage> --download_path <dir>`)
 
@@ -29,7 +29,7 @@ Reference-independent target eukaryotic genome assembly from mixed PacBio HiFi r
 
 ```bash
 nextflow run Yixuan39/targetasm -r dev \
-  -profile apptainer \
+  -profile singularity \
   --reads /path/to/isolate1.fastq.gz \
   --gx_db /path/to/fcs-gx-db \
   --tax_id 4762 \
@@ -66,7 +66,7 @@ Evaluate any set of existing FASTA assemblies with `Compleasm` (or `BUSCO`) and 
 
 ```bash
 nextflow run Yixuan39/targetasm -r dev -entry QC \
-  -profile apptainer \
+  -profile singularity \
   --fasta '/path/to/assemblies/*.fasta.gz' \
   --quality_library /path/to/compleasm_db \
   --quality_lineage stramenopiles \
