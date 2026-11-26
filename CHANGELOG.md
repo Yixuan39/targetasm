@@ -2,7 +2,7 @@
 
 All notable changes to `targetasm` are documented in this file.
 
-## [0.3.0] - 2026-11-26
+## [0.1.1] - Unreleased
 
 ### Added
 - Support both single-sample `--reads` and multi-sample `--input` CSV/TSV samplesheets (`reads`, optional `sample` and `target_bases`).

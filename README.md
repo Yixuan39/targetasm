@@ -28,7 +28,7 @@ Reference-independent target eukaryotic genome assembly from mixed PacBio HiFi r
 ### Single sample (`--reads`)
 
 ```bash
-nextflow run Yixuan39/targetasm -r 0.3.0 \
+nextflow run Yixuan39/targetasm -r dev \
   -profile apptainer \
   --reads /path/to/isolate1.fastq.gz \
   --gx_db /path/to/fcs-gx-db \
@@ -49,7 +49,7 @@ UA202013,/path/to/UA202013.fastq.gz,
 ```
 
 ```bash
-nextflow run Yixuan39/targetasm -r 0.3.0 \
+nextflow run Yixuan39/targetasm -r dev \
   -profile slurm,singularity \
   --input samplesheet.csv \
   --gx_db /path/to/fcs-gx-db \
@@ -65,7 +65,7 @@ nextflow run Yixuan39/targetasm -r 0.3.0 \
 Evaluate any set of existing FASTA assemblies with `Compleasm` (or `BUSCO`) and `QUAST` and merge all metrics into a single tab-separated table:
 
 ```bash
-nextflow run Yixuan39/targetasm -r 0.3.0 -entry QC \
+nextflow run Yixuan39/targetasm -r dev -entry QC \
   -profile apptainer \
   --fasta '/path/to/assemblies/*.fasta.gz' \
   --quality_library /path/to/compleasm_db \
