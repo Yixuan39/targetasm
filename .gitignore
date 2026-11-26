@@ -1,5 +1,7 @@
 .nextflow/
 .nextflow.log*
+.nf-test*
+*.log
 work/
 pipeline_info/
 results/
