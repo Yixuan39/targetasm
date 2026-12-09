@@ -1,0 +1,47 @@
+%%metro title: targetasm
+%%metro line_order: span
+%%metro x_spacing: 112
+%%metro legend: bl
+
+%%metro line: main | Target assembly | #18a558
+%%metro line: qc | 4-stage assembly QC | #ef8a47
+%%metro line: fastaqc | Standalone FASTA QC (--fasta) | #0072b2 | dashed
+
+%%metro marker: rasusa | square, solid
+%%metro marker: quast_ortho | square, solid
+%%metro marker_legend: square, solid | Optional step
+
+%%metro file: reads_in | CSV | Samplesheet\n(--input)
+%%metro file: fasta_in | FASTA | Assemblies\n(--fasta)
+%%metro file: clean_out | FASTA | Target assembly\n(<sample>.fasta.gz)
+%%metro file: qc_out | TSV | Quality table\n& stage trace
+
+%%metro group: Metagenomic draft & read recruitment | metamdbg, fcs1, recruit | above
+%%metro group: Depth control | rasusa | above
+%%metro group: Target genome reassembly | hifiasm, gfatools, fcs2 | above
+
+%%metro process: metamdbg | METAMDBG_ASSEMBLE
+%%metro process: fcs1 | FCS_GX_INITIAL
+%%metro process: recruit | MINIMAP2_MAP|SAMTOOLS_RECRUIT
+%%metro process: rasusa | RASUSA_SUBSET
+%%metro process: hifiasm | HIFIASM_ASSEMBLE
+%%metro process: gfatools | GFATOOLS_GFA2FA
+%%metro process: fcs2 | FCS_GX_FINAL
+%%metro process: quast_ortho | COMPLEASM_RUN|BUSCO_RUN|QUAST_RUN|COLLECT_STAGE_METRICS|MERGE_SAMPLE_QC|MERGE_QC_TABLE
+
+graph LR
+    reads_in[ ] -->|main| metamdbg["metaMDBG"]
+    metamdbg -->|main| fcs1["FCS-GX\n(round 1)"]
+    fcs1 -->|main| recruit["minimap2\n+ samtools"]
+    recruit -->|main| rasusa["rasusa"]
+    rasusa -->|main| hifiasm["hifiasm"]
+    hifiasm -->|main| gfatools["gfatools"]
+    gfatools -->|main| fcs2["FCS-GX\n(round 2)"]
+    fcs2 -->|main| clean_out[ ]
+
+    fasta_in[ ] -->|fastaqc| quast_ortho["compleasm / BUSCO\n+ QUAST"]
+    metamdbg -->|qc| quast_ortho
+    fcs1 -->|qc| quast_ortho
+    hifiasm -->|qc| quast_ortho
+    fcs2 -->|qc| quast_ortho
+    quast_ortho -->|qc, fastaqc| qc_out[ ]

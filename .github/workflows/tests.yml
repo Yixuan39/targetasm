@@ -11,10 +11,13 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        nextflow: ['25.10.2', '26.04.6']
     steps:
       - uses: actions/checkout@v4
       - uses: nf-core/setup-nextflow@v2
         with:
-          version: '25.10.2'
+          version: ${{ matrix.nextflow }}
       - name: Run unit and pipeline stub tests
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v

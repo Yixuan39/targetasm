@@ -1,4 +1,4 @@
-"""End-to-end Nextflow stub tests for targetasm default and -entry QC workflows."""
+"""End-to-end Nextflow stub tests for targetasm samplesheet assembly and standalone --fasta QC workflows."""
 
 import csv
 import gzip
@@ -30,7 +30,7 @@ class PipelineStubTests(unittest.TestCase):
         env.pop('SLURM_MEM_PER_CPU', None)
         return env
 
-    def test_single_reads_and_prefix_gxdb_with_busco_qc(self):
+    def test_single_row_samplesheet_and_prefix_gxdb_with_busco_qc(self):
         with tempfile.TemporaryDirectory(prefix='targetasm-stub-') as tmp:
             root = Path(tmp)
             gx = root / 'gx_dir'
@@ -42,12 +42,15 @@ class PipelineStubTests(unittest.TestCase):
             with gzip.open(reads, 'wt') as fh:
                 fh.write('@r1\nACGT\n+\nIIII\n')
 
+            sheet = root / 'single.csv'
+            sheet.write_text(f'sample,reads,target_bases\nMSU1,{reads},\n')
+
             outdir = root / 'out_single'
             res = subprocess.run(
                 [
                     NEXTFLOW, 'run', str(ROOT / 'main.nf'),
                     '-stub-run', '-profile', 'test',
-                    '--reads', str(reads),
+                    '--input', str(sheet),
                     '--gx_db', str(gx / 'all'),
                     '--tax_id', '4762',
                     '--quality_library', str(qlib),
@@ -61,12 +64,13 @@ class PipelineStubTests(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(res.returncode, 0, res.stdout + '\n' + res.stderr)
+            self.assertNotIn('Unrecognized config option', res.stdout + '\n' + res.stderr)
             self.assertTrue((outdir / 'MSU1.fasta.gz').is_file())
             self.assertTrue((outdir / 'quality' / 'MSU1.quality_trace.csv').is_file())
             self.assertTrue((outdir / 'quality' / 'MSU1.quality_final.csv').is_file())
             self.assertTrue((outdir / 'pipeline_info' / 'software_versions.tsv').is_file())
 
-    def test_multisample_sheet_and_entry_qc(self):
+    def test_multisample_sheet_and_standalone_fasta_qc(self):
         with tempfile.TemporaryDirectory(prefix='targetasm-multi-') as tmp:
             root = Path(tmp)
             gx = root / 'gx_dir'
@@ -104,12 +108,12 @@ class PipelineStubTests(unittest.TestCase):
             self.assertTrue((outdir / 'A.fasta.gz').is_file())
             self.assertTrue((outdir / 'B.fasta.gz').is_file())
 
-            # Test -entry QC on the two produced assemblies
+            # Test standalone --fasta QC on the two produced assemblies (Nextflow 24/25/26+ compatible)
             qc_tsv = root / 'qc_out' / 'summary.tsv'
             res_qc = subprocess.run(
                 [
                     NEXTFLOW, 'run', str(ROOT / 'main.nf'),
-                    '-entry', 'QC', '-stub-run', '-profile', 'test',
+                    '-stub-run', '-profile', 'test',
                     '--fasta', f'{outdir}/*.fasta.gz',
                     '--quality_library', str(qlib),
                     '--quality_lineage', 'eukaryota',
@@ -134,13 +138,16 @@ class PipelineStubTests(unittest.TestCase):
             reads = root / 's.fastq.gz'
             with gzip.open(reads, 'wt') as fh:
                 fh.write('@r1\nACGT\n+\nIIII\n')
+            sheet = root / 'slurm.csv'
+            sheet.write_text(f'sample,reads\ns,{reads}\n')
+
             env = self._base_env(root)
             env['SLURM_MEM_PER_NODE'] = '512'
             res = subprocess.run(
                 [
                     NEXTFLOW, 'run', str(ROOT / 'main.nf'),
                     '-stub-run',
-                    '--reads', str(reads),
+                    '--input', str(sheet),
                     '--gx_db', str(gx),
                     '--tax_id', '4762',
                     '--threads', '1',

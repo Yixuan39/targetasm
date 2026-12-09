@@ -6,66 +6,57 @@ Reference-independent target eukaryotic genome assembly from mixed PacBio HiFi r
 
 ## Workflow Overview
 
-![targetasm workflow](image/targetasm-pipeline.drawio.png)
+![targetasm workflow](image/targetasm-pipeline.svg)
 
 1. **`metaMDBG` (`1.2`)** assembles the mixed HiFi library as a metagenome without collapsing low-divergence contigs across organisms.
 2. **`FCS-GX` (`0.5.5`, round 1)** screens the metagenomic draft against the NCBI FCS-GX database and retains contigs consistent with `--tax_id`.
 3. **`minimap2` (`2.28`) + `samtools` (`1.22.1`)** maps the original HiFi reads back to the cleaned draft, excludes unmapped, secondary, and supplementary alignments (`-F 0x904`), and sorts reads deterministically by name (`samtools sort -N`) before FASTQ extraction.
-4. **`rasusa` (`2.2.2`, optional)** deterministically downsamples recruited reads to `--target_bases` when target sequencing depth is excessive.
+4. **`rasusa` (`2.2.2`, optional)** deterministically downsamples recruited reads to `target_bases` when target sequencing depth is excessive.
 5. **`hifiasm` (`0.25.0`) + `gfatools` (`0.5.5`)** reassembles the recruited target reads into contiguous primary contigs.
 6. **`FCS-GX` (`0.5.5`, round 2)** performs a final taxonomic contamination screen and publishes `<sample>.fasta.gz`.
-7. **Optional 4-stage QC (`Compleasm 0.2.10` or `BUSCO 5.8.2` + `QUAST 5.3.0`)** tracks assembly completeness and contiguity across all four assembly stages, or evaluates standalone FASTA collections via `-entry QC`.
+7. **Optional 4-stage QC (`Compleasm 0.2.10` or `BUSCO 5.8.2` + `QUAST 5.3.0`)** tracks assembly completeness and contiguity across all four assembly checkpoints (`metaMDBG`, `FCS-GX` round 1, `hifiasm`, `FCS-GX` round 2), or evaluates standalone FASTA collections via `--fasta`.
 
 ## Requirements
 
-- Nextflow `>= 24.04`
+- Nextflow `>= 24.04` (compatible with Nextflow `24.x`, `25.x`, and `26.04+` strict parser)
 - Container runtime (`singularity`, `apptainer`, or `docker`) or `conda`
 - NCBI FCS-GX database (~470 GB; [FCS-GX quickstart](https://github.com/ncbi/fcs/wiki/FCS-GX-quickstart)) and ~500 GB RAM for FCS-GX screening tasks
+  - **Storage performance tip:** Because `FCS-GX` performs random memory-mapped lookups across its ~470 GB index (`all.gxi`), place or stage `--gx_db` on RAM disk (`/dev/shm`) or node-local NVMe scratch (`$TMPDIR` / `/scratch`) rather than shared network storage (`/share`, NFS, Lustre, GPFS) to avoid multi-hour random I/O stalls.
 - Optional local lineage database for `compleasm` (`compleasm download <lineage> -L <dir>`) or `busco` (`busco --download <lineage> --download_path <dir>`)
 
 ## Quick Start
 
-### Single sample (`--reads`)
+### Target genome assembly (`--input`)
 
-```bash
-nextflow run Yixuan39/targetasm -r dev \
-  -profile singularity \
-  --reads /path/to/isolate1.fastq.gz \
-  --gx_db /path/to/fcs-gx-db \
-  --tax_id 4762 \
-  --target_bases 5.4e9 \
-  --rasusa_seed 2025 \
-  --outdir results
-```
-
-### Multiple samples (`--input`)
-
-Create `samplesheet.csv` (or `.tsv`) with a `reads` column and optional `sample` and `target_bases` columns:
+Create a `samplesheet.csv` (or `.tsv`) with a `reads` column and optional `sample` and `target_bases` columns:
 
 ```csv
 sample,reads,target_bases
 MSU-1,/path/to/MSU1.fastq.gz,5.4e9
+SC1982,/path/to/SC1982.fastq.gz,5.4e9
+OR502AA,/path/to/OR502AA.fastq.gz,4.8e9
 UA202013,/path/to/UA202013.fastq.gz,
 ```
 
 ```bash
-nextflow run Yixuan39/targetasm -r dev \
+nextflow run Yixuan39/targetasm -r 0.1.0 \
   -profile slurm,singularity \
   --input samplesheet.csv \
-  --gx_db /path/to/fcs-gx-db \
+  --gx_db /dev/shm/fcs-gx-db \
   --tax_id 4762 \
+  --rasusa_seed 2025 \
   --quality_library /path/to/compleasm_db \
   --quality_lineage stramenopiles \
   --qc_tool compleasm \
   --outdir results
 ```
 
-### Standalone FASTA Quality Table (`-entry QC`)
+### Standalone FASTA Quality Table (`--fasta`)
 
 Evaluate any set of existing FASTA assemblies with `Compleasm` (or `BUSCO`) and `QUAST` and merge all metrics into a single tab-separated table:
 
 ```bash
-nextflow run Yixuan39/targetasm -r dev -entry QC \
+nextflow run Yixuan39/targetasm -r 0.1.0 \
   -profile singularity \
   --fasta '/path/to/assemblies/*.fasta.gz' \
   --quality_library /path/to/compleasm_db \
@@ -80,11 +71,10 @@ Switch `--qc_tool busco` (with a `busco --download` directory as `--quality_libr
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `--reads` | `null` | Single input HiFi FASTQ(`.gz`) file (mutually exclusive with `--input`). |
 | `--input` | `null` | CSV/TSV samplesheet with `reads` and optional `sample`, `target_bases`. |
-| `--gx_db` | `null` | FCS-GX database directory (or `/path/to/all` prefix). |
+| `--gx_db` | `null` | FCS-GX database directory (or `/path/to/all` prefix); stage on `/dev/shm` or local NVMe scratch for fast random I/O. |
 | `--tax_id` | `null` | Target NCBI taxonomy ID for FCS-GX screening. |
-| `--target_bases` | `null` | Optional recruited base budget for `rasusa` subsampling (e.g. `5.4e9`). |
+| `--target_bases` | `null` | Default recruited base budget for `rasusa` subsampling when omitted from the samplesheet (e.g. `5.4e9`). |
 | `--rasusa_seed` | `0` | Random seed for deterministic `rasusa` subsampling. |
 | `--hifiasm_option` | `'-l 2'` | Extra options passed to `hifiasm` alongside `--primary`. |
 | `--threads` | `24` | Maximum CPUs per multi-threaded task (memory scales at 8 GB/CPU). |
@@ -93,8 +83,8 @@ Switch `--qc_tool busco` (with a `busco --download` directory as `--quality_libr
 | `--quality_library` | `null` | Local Compleasm or BUSCO download directory to enable 4-stage QC. |
 | `--quality_lineage` | `''` | Lineage name (`stramenopiles` or `stramenopiles_odb12`). |
 | `--qc_tool` | `'compleasm'` | Ortholog completeness tool: `'compleasm'` or `'busco'`. |
-| `--fasta` | `null` | Input FASTA glob/path for `-entry QC`. |
-| `--output` | `'quality.tsv'` | Output TSV path for `-entry QC`. |
+| `--fasta` | `null` | Input FASTA glob/path for standalone FASTA QC mode (mutually exclusive with `--input`). |
+| `--output` | `'quality.tsv'` | Output TSV path for standalone `--fasta` QC mode. |
 | `--outdir` | `'.'` | Output directory for workflow results. |
 
 ## Outputs
