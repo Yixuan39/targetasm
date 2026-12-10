@@ -180,9 +180,12 @@ process HIFIASM_ASSEMBLE {
     val "HIFIASM_ASSEMBLE\thifiasm\t0.25.0", emit: versions
 
     script:
+    def opts = params.hifiasm_option ? params.hifiasm_option.toString().trim() : ''
+    def hasCovOverride = (opts =~ /(?:^|\s)--(?:hg-size|hom-cov)(?:\s|=|$)/) as boolean
+    def hgOpt = (meta.genome_size != null && !hasCovOverride) ? "--hg-size ${meta.genome_size}" : ''
     """
     set -euo pipefail
-    hifiasm -t ${task.cpus} ${params.hifiasm_option} --primary -o ${meta.id} ${reads}
+    hifiasm -t ${task.cpus} ${opts} ${hgOpt} --primary -o ${meta.id} ${reads}
     """
 
     stub:

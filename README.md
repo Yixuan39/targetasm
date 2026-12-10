@@ -11,8 +11,8 @@ Reference-independent target eukaryotic genome assembly from mixed PacBio HiFi r
 1. **`metaMDBG` (`1.2`)** assembles the mixed HiFi library as a metagenome without collapsing low-divergence contigs across organisms.
 2. **`FCS-GX` (`0.5.5`, round 1)** screens the metagenomic draft against the NCBI FCS-GX database and retains contigs consistent with `--tax_id`.
 3. **`minimap2` (`2.28`) + `samtools` (`1.22.1`)** maps the original HiFi reads back to the cleaned draft, excludes unmapped, secondary, and supplementary alignments (`-F 0x904`), and sorts reads deterministically by name (`samtools sort -N`) before FASTQ extraction.
-4. **`rasusa` (`2.2.2`, optional)** deterministically downsamples recruited reads to `target_bases` when target sequencing depth is excessive.
-5. **`hifiasm` (`0.25.0`) + `gfatools` (`0.5.5`)** reassembles the recruited target reads into contiguous primary contigs.
+4. **`rasusa` (`2.2.2`, optional)** deterministically downsamples recruited reads to `genome_size * target_coverage` (default `60x`) when `genome_size` is provided and `target_coverage > 0`.
+5. **`hifiasm` (`0.25.0`) + `gfatools` (`0.5.5`)** reassembles the recruited target reads into contiguous primary contigs, anchoring homozygous coverage estimation with `--hg-size` when `genome_size` is provided.
 6. **`FCS-GX` (`0.5.5`, round 2)** performs a final taxonomic contamination screen and publishes `<sample>.fasta.gz`.
 7. **Optional 4-stage QC (`Compleasm 0.2.10` or `BUSCO 5.8.2` + `QUAST 5.3.0`)** tracks assembly completeness and contiguity across all four assembly checkpoints (`metaMDBG`, `FCS-GX` round 1, `hifiasm`, `FCS-GX` round 2), or evaluates standalone FASTA collections via `--fasta`.
 
@@ -28,14 +28,14 @@ Reference-independent target eukaryotic genome assembly from mixed PacBio HiFi r
 
 ### Target genome assembly (`--input`)
 
-Create a `samplesheet.csv` (or `.tsv`) with a `reads` column and optional `sample` and `target_bases` columns:
+Create a `samplesheet.csv` (or `.tsv`) with a `reads` column and optional `sample`, `genome_size` (in bp or with `k`/`m`/`g` suffix), and `target_coverage` columns:
 
 ```csv
-sample,reads,target_bases
-MSU-1,/path/to/MSU1.fastq.gz,5.4e9
-SC1982,/path/to/SC1982.fastq.gz,5.4e9
-OR502AA,/path/to/OR502AA.fastq.gz,4.8e9
-UA202013,/path/to/UA202013.fastq.gz,
+sample,reads,genome_size
+MSU-1,/path/to/MSU1.fastq.gz,90m
+SC1982,/path/to/SC1982.fastq.gz,90m
+OR502AA,/path/to/OR502AA.fastq.gz,80m
+UA202013,/path/to/UA202013.fastq.gz,60m
 ```
 
 ```bash
@@ -71,10 +71,11 @@ Switch `--qc_tool busco` (with a `busco --download` directory as `--quality_libr
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `--input` | `null` | CSV/TSV samplesheet with `reads` and optional `sample`, `target_bases`. |
+| `--input` | `null` | CSV/TSV samplesheet with `reads` and optional `sample`, `genome_size`, `target_coverage`. |
 | `--gx_db` | `null` | FCS-GX database directory (or `/path/to/all` prefix); stage on `/dev/shm` or local NVMe scratch for fast random I/O. |
 | `--tax_id` | `null` | Target NCBI taxonomy ID for FCS-GX screening. |
-| `--target_bases` | `null` | Default recruited base budget for `rasusa` subsampling when omitted from the samplesheet (e.g. `5.4e9`). |
+| `--genome_size` | `null` | Expected haploid genome size (e.g. `90m`, `80m`, `25m`) when omitted from samplesheet; sets `rasusa` base budget (`genome_size * target_coverage`) and `hifiasm --hg-size`. |
+| `--target_coverage` | `60` | Target sequencing coverage for `rasusa` subsampling when `genome_size` is provided (`0` disables downsampling while keeping `hifiasm --hg-size`). |
 | `--rasusa_seed` | `0` | Random seed for deterministic `rasusa` subsampling. |
 | `--hifiasm_option` | `'-l 2'` | Extra options passed to `hifiasm` alongside `--primary`. |
 | `--threads` | `24` | Maximum CPUs per multi-threaded task (memory scales at 8 GB/CPU). |

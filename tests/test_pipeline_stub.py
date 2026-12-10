@@ -43,7 +43,7 @@ class PipelineStubTests(unittest.TestCase):
                 fh.write('@r1\nACGT\n+\nIIII\n')
 
             sheet = root / 'single.csv'
-            sheet.write_text(f'sample,reads,target_bases\nMSU1,{reads},\n')
+            sheet.write_text(f'sample,reads,genome_size\nMSU1,{reads},90m\n')
 
             outdir = root / 'out_single'
             res = subprocess.run(
@@ -53,6 +53,7 @@ class PipelineStubTests(unittest.TestCase):
                     '--input', str(sheet),
                     '--gx_db', str(gx / 'all'),
                     '--tax_id', '4762',
+                    '--target_coverage', '0',
                     '--quality_library', str(qlib),
                     '--quality_lineage', 'stramenopiles_odb12',
                     '--qc_tool', 'busco',
@@ -85,7 +86,7 @@ class PipelineStubTests(unittest.TestCase):
 
             sheet = root / 'samplesheet.csv'
             sheet.write_text(
-                f'sample,reads,target_bases\nA,{r1},1e6\nB,{r2},\n'
+                f'sample,reads,genome_size\nA,{r1},25m\nB,{r2},\n'
             )
             outdir = root / 'out_multi'
             res = subprocess.run(

@@ -18,20 +18,46 @@ include {
     MERGE_QC_TABLE
 } from './modules/qc'
 
-def parseTargetBases(value, String label) {
+def parseGenomeSize(value, String label) {
     if (value == null || value == false || value.toString().trim() == '') {
         return null
     }
+    def raw = value.toString().trim()
+    def m = (raw =~ /^([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)\s*([kKmMgG][bB]?)?$/)
+    if (m.matches()) {
+        try {
+            BigDecimal num = new BigDecimal(m.group(1))
+            def unit = m.group(2)?.toLowerCase() ?: ''
+            BigDecimal mult = unit.startsWith('g') ? 1e9G
+                : unit.startsWith('m') ? 1e6G
+                : unit.startsWith('k') ? 1e3G
+                : 1G
+            long bases = (num * mult).setScale(0, java.math.RoundingMode.HALF_UP).longValueExact()
+            if (bases > 0) {
+                return bases
+            }
+        }
+        catch (Exception _e) {
+            // handled below
+        }
+    }
+    error("${label} must be a positive genome size in bp or with k/m/g suffix (e.g. 90m, 80M, 25m, or 90000000)")
+}
+
+def parseTargetCoverage(value, String label) {
+    if (value == null || value == false || value.toString().trim() == '') {
+        return 0.0d
+    }
     try {
-        long bases = value.toString().trim().toBigDecimal().longValueExact()
-        if (bases > 0) {
-            return bases
+        double cov = value.toString().trim().toBigDecimal().doubleValue()
+        if (cov >= 0.0d && !Double.isInfinite(cov) && !Double.isNaN(cov)) {
+            return cov
         }
     }
     catch (Exception _e) {
         // handled below
     }
-    error("${label} must be a positive integer number of bases (e.g. 5400000000 or 5.4e9)")
+    error("${label} must be a non-negative target sequencing coverage (e.g. 60, or 0 to disable downsampling)")
 }
 
 def stripFastqExt(String filename) {
@@ -55,9 +81,10 @@ def resolveGxDb(gxDbParam) {
 
 def loadSamples() {
     if (!params.input) {
-        error("Supply --input <samplesheet.csv> (CSV/TSV with 'reads' and optional 'sample', 'target_bases')")
+        error("Supply --input <samplesheet.csv> (CSV/TSV with 'reads' and optional 'sample', 'genome_size', 'target_coverage')")
     }
-    def defaultBases = parseTargetBases(params.target_bases, '--target_bases')
+    def defaultGenomeSize = parseGenomeSize(params.genome_size, '--genome_size')
+    def defaultCoverage = parseTargetCoverage(params.target_coverage, '--target_coverage')
 
     def sheet = file(params.input, checkIfExists: true)
     def sep = sheet.name.toLowerCase().endsWith('.tsv') ? '\t' : ','
@@ -67,7 +94,7 @@ def loadSamples() {
     }
     def header = lines[0].split(sep, -1).collect { col -> col.trim() }
     if (!header.contains('reads')) {
-        error("Samplesheet '${params.input}' must include a 'reads' column (optional columns: 'sample', 'target_bases')")
+        error("Samplesheet '${params.input}' must include a 'reads' column (optional columns: 'sample', 'genome_size', 'target_coverage')")
     }
     def samples = lines.drop(1).collect { line ->
         def cols = line.split(sep, -1).collect { col -> col.trim() }
@@ -80,8 +107,12 @@ def loadSamples() {
         if (!(id ==~ /[A-Za-z0-9][A-Za-z0-9_.-]*/)) {
             error("Sample name '${id}' must start with an alphanumeric character and contain only [A-Za-z0-9_.-]")
         }
-        def bases = row.target_bases ? parseTargetBases(row.target_bases, "target_bases for ${id}") : defaultBases
-        tuple([id: id, target_bases: bases], readsFile)
+        def gsize = row.genome_size ? parseGenomeSize(row.genome_size, "genome_size for ${id}") : defaultGenomeSize
+        def cov = (header.contains('target_coverage') && row.target_coverage != '')
+            ? parseTargetCoverage(row.target_coverage, "target_coverage for ${id}")
+            : defaultCoverage
+        Long bases = (gsize != null && cov > 0.0d) ? Math.round(gsize * cov) : null
+        tuple([id: id, genome_size: gsize, target_bases: bases], readsFile)
     }
     def dups = samples.countBy { meta, _r -> meta.id }.findAll { _id, n -> n > 1 }.keySet()
     if (dups) {
@@ -143,10 +174,11 @@ Standalone FASTA quality table (--fasta):
     --output quality.tsv
 
 Key parameters:
-  --input              CSV/TSV samplesheet with 'reads' and optional 'sample', 'target_bases'.
+  --input              CSV/TSV samplesheet with 'reads' and optional 'sample', 'genome_size', 'target_coverage'.
   --gx_db              NCBI FCS-GX database directory (or '/path/to/all' prefix; stage on /dev/shm or local NVMe).
   --tax_id             NCBI taxonomy ID of target organism or clade for FCS-GX.
-  --target_bases       Default recruited base budget for rasusa when omitted from samplesheet (e.g. 5.4e9).
+  --genome_size        Expected haploid genome size (e.g. 90m, 80m, 25m) when omitted from samplesheet; informs both rasusa downsampling and hifiasm --hg-size.
+  --target_coverage    Target sequencing depth for rasusa subsampling when genome_size is set (default: ${params.target_coverage}; set 0 to disable downsampling).
   --rasusa_seed        Random seed for deterministic rasusa subsampling (default: ${params.rasusa_seed}).
   --hifiasm_option     Extra options passed to hifiasm alongside --primary (default: '${params.hifiasm_option}').
   --threads            Maximum CPUs per multi-threaded task (default: ${params.threads}).
