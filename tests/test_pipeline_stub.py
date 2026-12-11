@@ -70,6 +70,11 @@ class PipelineStubTests(unittest.TestCase):
             self.assertTrue((outdir / 'quality' / 'MSU1.quality_trace.csv').is_file())
             self.assertTrue((outdir / 'quality' / 'MSU1.quality_final.csv').is_file())
             self.assertTrue((outdir / 'pipeline_info' / 'software_versions.tsv').is_file())
+            cmd_scripts = [p.read_text() for p in (root / 'work').rglob('.command.sh')]
+            self.assertTrue(
+                any('--hg-size 90m' in s for s in cmd_scripts),
+                'Expected hifiasm --hg-size to carry k/m/g suffix (90m), not raw bp',
+            )
 
     def test_multisample_sheet_and_standalone_fasta_qc(self):
         with tempfile.TemporaryDirectory(prefix='targetasm-multi-') as tmp:

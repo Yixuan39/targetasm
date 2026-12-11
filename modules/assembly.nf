@@ -182,14 +182,18 @@ process HIFIASM_ASSEMBLE {
     script:
     def opts = params.hifiasm_option ? params.hifiasm_option.toString().trim() : ''
     def hasCovOverride = (opts =~ /(?:^|\s)--(?:hg-size|hom-cov)(?:\s|=|$)/) as boolean
-    def hgOpt = (meta.genome_size != null && !hasCovOverride) ? "--hg-size ${meta.genome_size}" : ''
+    def hgOpt = (meta.hg_size != null && !hasCovOverride) ? "--hg-size ${meta.hg_size}" : ''
     """
     set -euo pipefail
     hifiasm -t ${task.cpus} ${opts} ${hgOpt} --primary -o ${meta.id} ${reads}
     """
 
     stub:
+    def opts = params.hifiasm_option ? params.hifiasm_option.toString().trim() : ''
+    def hasCovOverride = (opts =~ /(?:^|\s)--(?:hg-size|hom-cov)(?:\s|=|$)/) as boolean
+    def hgOpt = (meta.hg_size != null && !hasCovOverride) ? "--hg-size ${meta.hg_size}" : ''
     """
+    # hifiasm -t ${task.cpus} ${opts} ${hgOpt} --primary -o ${meta.id} ${reads}
     printf 'H\\tVN:Z:1.0\\nS\\tctg1\\tACGT\\n' > ${meta.id}.p_ctg.gfa
     """
 }

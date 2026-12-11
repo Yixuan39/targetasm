@@ -44,6 +44,19 @@ def parseGenomeSize(value, String label) {
     error("${label} must be a positive genome size in bp or with k/m/g suffix (e.g. 90m, 80M, 25m, or 90000000)")
 }
 
+def formatHifiasmSize(Long bases) {
+    if (bases == null) {
+        return null
+    }
+    if (bases % 1000000000L == 0L) {
+        return "${bases.intdiv(1000000000L)}g"
+    }
+    if (bases % 1000000L == 0L) {
+        return "${bases.intdiv(1000000L)}m"
+    }
+    return "${Math.max(1L, Math.round(bases / 1000.0d))}k"
+}
+
 def parseTargetCoverage(value, String label) {
     if (value == null || value == false || value.toString().trim() == '') {
         return 0.0d
@@ -112,7 +125,8 @@ def loadSamples() {
             ? parseTargetCoverage(row.target_coverage, "target_coverage for ${id}")
             : defaultCoverage
         Long bases = (gsize != null && cov > 0.0d) ? Math.round(gsize * cov) : null
-        tuple([id: id, genome_size: gsize, target_bases: bases], readsFile)
+        String hgSize = formatHifiasmSize(gsize)
+        tuple([id: id, genome_size: gsize, hg_size: hgSize, target_bases: bases], readsFile)
     }
     def dups = samples.countBy { meta, _r -> meta.id }.findAll { _id, n -> n > 1 }.keySet()
     if (dups) {
