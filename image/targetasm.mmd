@@ -1,0 +1,70 @@
+%% Render with nf-metro 3.3.0 from this directory
+%% uvx --python 3.14 --from nf-metro==3.3.0 nf-metro render targetasm.mmd
+%%metro output: targetasm-pipeline.svg | animate
+%%metro theme: default
+%%metro legend: bl
+%%metro x_spacing: 95
+%%metro y_spacing: 64
+%%metro strict: true
+%%metro compact_offsets: true
+
+%%metro label_offset: 13
+%%metro marker: rasusa | square, solid
+%%metro marker: quast_ortho | square, solid
+%%metro marker_legend: circle, solid | Required step
+%%metro marker_legend: square, solid | Optional step
+%%metro file: reads_in | FASTQ | PacBio HiFi reads
+%%metro file: clean_out | FASTA | Genome assembly
+
+%%metro line: main | Genome assembly | #2db572
+%%metro line: qc | Quality control | #e6842a | dashed
+
+%%metro section_y_gap: 84
+%%metro section_x_padding: 56
+%%metro grid: draft | 0, 0
+%%metro grid: downsample | 1, 0
+%%metro grid: refine | 2, 0
+%%metro grid: quality | 0, 1, 1, 3
+
+%%metro process: metamdbg | METAMDBG_ASSEMBLE
+%%metro process: fcs1 | FCS_GX_INITIAL
+%%metro process: recruit | MINIMAP2_MAP|SAMTOOLS_RECRUIT
+%%metro process: rasusa | RASUSA_SUBSET
+%%metro process: hifiasm | HIFIASM_ASSEMBLE|GFATOOLS_GFA2FA
+%%metro process: fcs2 | FCS_GX_FINAL
+%%metro process: quast_ortho | ^(ASSEMBLY_QC:)?(COMPLEASM_RUN|BUSCO_RUN|QUAST_RUN|COLLECT_STAGE_METRICS|MERGE_SAMPLE_QC)
+
+graph LR
+    subgraph draft ["Draft assembly & read recruitment"]
+        %%metro exit: bottom | qc
+        reads_in[""] -->|main| metamdbg["Assemble reads\nmetaMDBG"]
+        metamdbg -->|main| fcs1["Filter draft\nFCS-GX"]
+        fcs1 -->|main| recruit["Recruit reads\nminimap2 + samtools"]
+        reads_in -->|main| recruit
+    end
+
+    subgraph downsample ["Downsample"]
+        rasusa["Subsample reads\nrasusa"]
+    end
+
+    subgraph refine ["Refine genome assembly"]
+        %%metro exit: bottom | qc
+        hifiasm["Reassemble\nhifiasm + gfatools"] -->|main| fcs2["Screen contigs\nFCS-GX"]
+        fcs2 -->|main| clean_out[""]
+    end
+
+    subgraph quality ["Quality control"]
+        %%metro number: 0
+        %%metro entry: top | qc
+        quast_ortho["Assess quality\nQUAST + compleasm / BUSCO"]
+    end
+
+    recruit -->|main| rasusa
+    rasusa -->|main| hifiasm
+
+    metamdbg -->|qc| quast_ortho
+    fcs1 -->|qc| quast_ortho
+    hifiasm -->|qc| quast_ortho
+    fcs2 -->|qc| quast_ortho
+
+%%metro edits: v1.H4sIAAAAAAAC_51Z3ZKrLBB8F65NShCReJEXSW1RJjG7fpXEPer-1da--0EEd0bIp56rBTeOzdDT0-I3uV_UreyaWr2XTVvVd5KTZJtsYxKR8lx1LckP36R-1Zfb8tTpH6jjsf7U_7VT_Y9z_XFvi9vrtdSXj-WlbkqSf5NPkmdMR4rIF8lpEm9lRD70iJtrL3oUx9v4JyLFpSsbe4eImb0jjftBf4MU7gYu9Q0_0SygRoecYmFeYBEn29QEZizbCg_J9PcplSuB_HkrrlX35UGJsy1LTfBE0K0YlpnsdhZOKDFpmlo8bATEZGwB7dgiPE15qe7eLu2omC6VCxeZUb1xEyySerlMxIPc3Or3UrVdYRBoLHaUk9O1LO6qfoMbdaCJybFJwNP40AOlMe0vU02dp_nQl1NLYdRE8v5unS0JgiaizyjN6NKYDCGlac9jKjhGGjO-AulLdamK9oYCx8NaJ4HlTq6Iq0u6uJ2PzzAwS1ggCyylK7KgCd12qm66lxpvm8w0dznVZAaxxa7PMMv4othN0b61BQyb7biOOkU8RF2aiaYszq2q7jCuKZtpWMrFqrCn5q1C3E0TEQjLs0f79qrTqO83f6CIKlXeu-ZLXUskYodBTL1sGMFcGf-z6lRTPb-g-FKE8GdyIf5ec23oY911NSJ1mkrDhAzxY6jAED8ex_ZgC5YGSJIuTLtVaJfzTv8O8Zr3VDEivYjXOPggt4_2c5Bdr87psv0cY4cTbpEzgdMyqEgI-X9v95Nl-TjMiVLHr9eibVUvqcqpijoyX16Z1kPhCYtpVv_wKFe2qgg8isYS5cwqeSBn849iymqwOtKAvjNd1IEErl_VmLvfldGAOk9WZtV5_cqsPik17YWDSjHOA70wtKxr-VzezzqCHeRkvPKLvYeeJJMiMfxjiGnX4lheVVudy7lupQfX-oOM4Uhx1GjIXCSvh8zFabQB0Qr_Urz2gczs_2i_2fs6l_85wWSM5WC0zikfnhkdBLlCxRK5manSCKnk0yrgoIg2e8uI_FbgZohr6sBZvKX8d5oO00FeUY-D-GEFRqjnrUEMa7EH7CncNNWuSPmAzoneZCqmaGERR0gTF6MNlfNm_zD9ftZRvaM98Hnh8gqzvBgpUoIl_HUKIYcdHxiLZx5_oX6sY2zY9-jdN5Xs5w25IOQQIR7oiiLkGFfhGQ0HYOOI0ceGHJTmFfVnQ7dHvR_ihm4rQl5gFre3r5u9b268vYa-zM6S2DTy0fxMpsYLBfbeqhX0Rmsw2zSH6eCnGrk-RAoIDbrACJFiDtpQLOEiCgs-laalHrgUYJZSVEygtALymaWwfEwxLcM5p-3L1Nu8A-oFxALOBP9HZe8FfbMfX_N9cPgV-kCZod_vVIKjAHwyAMGjN-4IHxUsg7i80VAhLRhTC5Op32im2IapK5U1jcc2RtxiYL_0ELtjBOnSghZAE9Q4YR_1OyWlGQS8iJgj4B5nYO_RKQemQggASuCyzXUtetqWgZ2bJs0dkQy1mySwrhMBbR00eYGGbSsZ2rrlcI3GPDIMtpRhYYeeT6FhMLO55_vNwjQQd9zj8Qu9GrupPQHCB0KoMe_CzSKdxTcYgkmHGDtHwCjAwyPUmn08jl-w_c7ise4O0CtkCgMuAZw-HaiEu8ooNIXQIiJVASdVEbKIyzE7qDPwIOkeQ6DmXW8ENAi1pSAk5Dw808awSX2wvei0DdkBiJMjA5Bma7Z36vc2e6tpPhh0lIO1DYkZha4USttiNOvsHT4FeuTo5gwe7FOPDN5F4zoV9_ei1QDsICfjFfS9wX1YGT_wCOG-8HCZel8-vJ8z5j5OJMJ893j6-Qvl3eZzyBoAAA

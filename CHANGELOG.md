@@ -1,29 +1,9 @@
 # Changelog
 
-All notable changes to `targetasm` will be documented in this file.
+## [1.0.0] - 2026-12-22
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Initial release of `targetasm` for target eukaryotic genome assembly from mixed PacBio HiFi read sets.
 
-## [0.1.0] - 2026-09-06
-
-Initial tagged release. `targetasm` is a Nextflow DSL2 workflow for recovering
-a target eukaryotic genome from a contaminated PacBio HiFi read set.
-
-### Added
-- Reference-independent recovery pipeline: `metaMDBG` metagenome assembly →
-  `FCS-GX` contaminant removal → `minimap2`/`samtools` read recruitment →
-  optional `rasusa` downsampling → `hifiasm` reassembly → final `FCS-GX` screen.
-- Optional `Compleasm` and `QUAST` quality reporting across assembly stages,
-  plus a standalone FASTA QC table workflow (`run_fasta_quality_table.nf`).
-- Container definitions (Biocontainers) pinned per process in `nextflow.config`
-  for reproducible execution under Docker, Singularity, or Apptainer.
-- `standard` and `slurm` executor profiles.
-- MIT License.
-- `manifest` block in `nextflow.config` recording pipeline name, description,
-  and version, enabling `-r <tag>` pinning when run directly from GitHub.
-
-### Notes
-- Benchmarked on contaminated PacBio HiFi sequencing of obligate biotrophic
-  oomycetes; not oomycete-specific — any target with an NCBI taxonomy ID
-  usable by FCS-GX is supported.
+- **Metagenome-first target assembly:** `metaMDBG 1.2` → `NCBI FCS-GX 0.5.5` → deterministic primary-read recruitment (`minimap2 2.28` + `samtools 1.22.1`) → optional `rasusa 2.2.2` subsampling → `hifiasm 0.25.0` + `gfatools 0.5.5` → final `FCS-GX` screen.
+- **Samplesheet & standalone QC modes:** Accepts CSV/TSV `--input` samplesheets (`reads`, optional `sample`, `genome_size`, `target_coverage`) and standalone `--fasta` collections (`QUAST 5.3.0` + `compleasm 0.2.10` or `BUSCO 5.8.2`).
+- **Portable execution:** Pinned BioContainers and Conda environments (`singularity`, `apptainer`, `docker`, `conda`, `slurm`, and `test` profiles), compatible with Nextflow `>= 25.10` (including `26.04+` strict syntax).

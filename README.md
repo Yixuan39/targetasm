@@ -1,146 +1,86 @@
 # targetasm
 
-Target eukaryotic genome assembly from contaminated PacBio HiFi read sets.
+Target eukaryotic genome assembly from mixed PacBio HiFi read sets.
 
-`targetasm` is a Nextflow DSL2 workflow for recovering target eukaryotic genomes from mixed long-read sequencing libraries. It is intended for samples where the organism of interest is sequenced together with host, symbiont, microbial, environmental, or culture-associated DNA.
+![targetasm workflow](image/targetasm-pipeline.svg)
 
-The workflow is reference-independent with respect to the target genome. It first assembles the full read set as a metagenome, removes non-target contigs with NCBI FCS-GX, recruits original reads that support the target-enriched draft, optionally downsamples those reads, reassembles with hifiasm, and runs a final FCS-GX screen.
-
-The motivating benchmark was contaminated PacBio HiFi sequencing of obligate biotrophic oomycetes, but the strategy is not oomycete-specific. Any eukaryotic target with an appropriate NCBI taxonomy ID for FCS-GX can be used.
-
-## Workflow
-
-![targetasm workflow](image/targetasm-pipeline.drawio.png)
-
-1. `metaMDBG` assembles the input HiFi reads as a metagenome.
-2. `FCS-GX` removes contigs outside the requested target taxon.
-3. `minimap2` maps the original HiFi reads back to the cleaned draft.
-4. `samtools` extracts mapped reads for target-enriched reassembly.
-5. `rasusa` optionally downsamples mapped reads to a target base count.
-6. `hifiasm` reassembles the recruited reads.
-7. `FCS-GX` runs a final contamination screen.
-8. Optional `Compleasm` and `QUAST` reports track assembly quality across steps.
+`targetasm` assembles mixed or contaminated HiFi reads as a metagenome (`metaMDBG`), removes non-target contigs (`NCBI FCS-GX`), recruits primary reads (`minimap2` + `samtools`), optionally normalizes coverage (`rasusa`), reassembles target contigs (`hifiasm` + `gfatools`), and runs a final `FCS-GX` screen. When `--quality_library` is provided, it tracks contiguity (`QUAST`) and ortholog completeness (`compleasm` or `BUSCO`) across all four assembly checkpoints, or evaluates existing assemblies via `--fasta`.
 
 ## Requirements
 
-- Nextflow
-- One of Docker, Singularity, or Apptainer
-- PacBio HiFi reads in fastq.gz format
-- An NCBI FCS-GX database
-- An NCBI taxonomy ID for the target clade
-
-All workflow tools are configured as containers in `nextflow.config`.
-
-## Get the Workflow
-
-```bash
-git clone https://github.com/Yixuan39/targetasm.git
-cd targetasm
-nextflow run main.nf --help
-```
+- Nextflow `>= 25.10` (`singularity`, `apptainer`, `docker`, or `conda`)
+- NCBI FCS-GX database (~470 GB, ~500 GB RAM; stage `--gx_db` on `/dev/shm` or node-local NVMe scratch to avoid shared-filesystem random I/O stalls)
+- Optional local lineage directory for `compleasm` or `busco`
 
 ## Quick Start
 
-```bash
-nextflow run Yixuan39/targetasm \
-  --reads /path/to/sample.fastq.gz \
-  --gx_db /path/to/fcs-gx-db-prefix \
-  --tax_id <target_ncbi_tax_id> \
-  --target_bases <expected_genome_size> \
-  --outdir results \
-  -profile apptainer
+### Assembly (`--input`)
+
+```csv
+sample,reads,genome_size
+MSU-1,/path/to/MSU1.fastq.gz,90m
+SC1982,/path/to/SC1982.fastq.gz,90m
+OR502AA,/path/to/OR502AA.fastq.gz,80m
+UA202013,/path/to/UA202013.fastq.gz,60m
 ```
 
-Set `--tax_id` to the NCBI taxonomy ID for the target organism or target clade. Adjust `--target_bases` to the expected genome size multiplied by the desired coverage. For example, a 90 Mb genome at 60x coverage is `5.4e9`.
+```bash
+nextflow run Yixuan39/targetasm -r 1.0.0 \
+  -profile slurm,singularity \
+  --input samplesheet.csv \
+  --gx_db /dev/shm/fcs-gx-db \
+  --tax_id 4762 \
+  --quality_library /path/to/compleasm_db \
+  --quality_lineage stramenopiles \
+  --qc_tool compleasm \
+  --outdir results
+```
 
-To use all mapped reads for hifiasm reassembly, omit `--target_bases`.
+Omit `--quality_library` and `--quality_lineage` to skip optional four-stage QC.
 
-## When to Use targetasm
+### Standalone FASTA QC (`--fasta`)
 
-Use `targetasm` when contamination is too complex for read-length filtering or whole-library assembly alone. It is designed for cases where:
-
-- the target is a eukaryote represented by a minority or mixed fraction of reads;
-- contaminant reads overlap the target reads in length or quality;
-- a close reference genome is unavailable or should not drive assembly;
-- taxonomic cleaning plus read recruitment is preferable to manual contig filtering.
-
-For clean single-organism HiFi libraries, running hifiasm directly is usually enough.
+```bash
+nextflow run Yixuan39/targetasm -r 1.0.0 \
+  -profile singularity \
+  --fasta '/path/to/assemblies/*.fasta.gz' \
+  --quality_library /path/to/compleasm_db \
+  --quality_lineage stramenopiles \
+  --qc_tool compleasm \
+  --output quality.tsv
+```
 
 ## Parameters
 
-| Parameter | Required | Default | Description |
-| --- | --- | --- | --- |
-| `--reads` | yes | `null` | PacBio HiFi reads, compressed as `.fastq.gz`. |
-| `--gx_db` | yes | `null` | Path prefix for the NCBI FCS-GX database. |
-| `--tax_id` | yes | `null` | NCBI taxonomy ID used as the target taxon for FCS-GX. |
-| `--target_bases` | no | `null` | Number of bases to retain with rasusa before hifiasm reassembly. |
-| `--rasusa_seed` | no | `0` | Random seed for rasusa. |
-| `--threads` | no | `24` | CPU threads used by threaded processes. |
-| `--fcs_gx_memory` | no | `512 GB` | Memory requested for each FCS-GX process. |
-| `--hifiasm_option` | no | `-l 2` | Extra options passed to hifiasm. |
-| `--outdir` | no | `.` | Output directory for published files. |
-| `--keep_intermediates` | no | `false` | Publish intermediate assemblies and mapped reads. |
-| `--quality_library` | no | `null` | Compleasm database path. Enables assembly QC when supplied. |
-| `--quality_lineage` | with QC | `''` | Compleasm lineage name. |
-| `--help` | no | `false` | Print command-line help. |
-
-## Quality Control
-
-Add Compleasm and QUAST summaries to a full workflow run:
-
-```bash
-nextflow run main.nf \
-  --reads /path/to/sample.fastq.gz \
-  --gx_db /path/to/fcs-gx-db-prefix \
-  --tax_id <target_ncbi_tax_id> \
-  --target_bases 5.4e9 \
-  --quality_library /path/to/compleasm_db \
-  --quality_lineage <busco_lineage> \
-  --outdir results \
-  -profile apptainer
-```
-
-When QC is enabled, targetasm evaluates the metaMDBG assembly, the first FCS-GX-cleaned assembly, the hifiasm assembly, and the final FCS-GX-cleaned assembly.
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `--input` | `null` | CSV/TSV samplesheet (`reads`; optional `sample`, `genome_size`, `target_coverage`). |
+| `--gx_db` | `null` | FCS-GX database directory. |
+| `--tax_id` | `null` | Target NCBI taxonomy ID for FCS-GX screening. |
+| `--genome_size` | `null` | Expected haploid size (e.g. `90m`) if omitted from samplesheet; sets `rasusa` budget and `hifiasm --hg-size`. |
+| `--target_coverage` | `60` | Target `rasusa` depth when `genome_size` is set (`0` disables subsampling). |
+| `--rasusa_seed` | `0` | Random seed for `rasusa`. |
+| `--hifiasm_option` | `'-l 2'` | Extra `hifiasm` arguments alongside `--primary`. |
+| `--threads` | `24` | Max CPUs per multi-threaded task. |
+| `--fcs_gx_memory` | `'500 GB'` | Memory requested for FCS-GX tasks. |
+| `--keep_intermediates` | `false` | Publish intermediate drafts and recruited/subsampled reads. |
+| `--quality_library` | `null` | Local `compleasm` or `BUSCO` download directory to enable QC. |
+| `--quality_lineage` | `''` | Lineage name for `compleasm` (e.g. `stramenopiles`) or `BUSCO` (e.g. `stramenopiles_odb12`). |
+| `--qc_tool` | `'compleasm'` | `'compleasm'` or `'busco'`. |
+| `--fasta` | `null` | Input FASTA glob/path for standalone QC mode. |
+| `--output` | `'quality.tsv'` | Output TSV path for `--fasta` mode. |
+| `--outdir` | `'.'` | Output directory for assembly mode. |
 
 ## Outputs
-
-With the default settings, the main output is:
 
 ```text
 results/
   <sample>.fasta.gz
-  fcs_gx/
-    fcs_initial.fcs_gx_report.txt
-    fcs_final.fcs_gx_report.txt
+  fcs_gx/<sample>.fcs_{initial,final}.fcs_gx_report.txt
+  quality/<sample>.quality_{trace,final}.csv   # when --quality_library is set
+  pipeline_info/{execution_trace.tsv,software_versions.yml}
 ```
 
-When `--quality_library` and `--quality_lineage` are provided:
+## License
 
-```text
-results/
-  quality/
-    quality_trace.csv
-    quality_final.csv
-```
-
-When `--keep_intermediates` is set, targetasm also publishes intermediate outputs under `metaMDBG/`, `minimap2/`, `rasusa/`, `hifiasm/`, and `fcs_gx/`.
-
-## Profiles
-
-The workflow includes these profiles:
-
-| Profile | Description |
-| --- | --- |
-| `standard` | Local execution. |
-| `slurm` | SLURM execution. |
-| `docker` | Enable Docker containers. |
-| `singularity` | Enable Singularity containers with automounts. |
-| `apptainer` | Enable Apptainer containers with automounts. |
-
-Profiles can be combined, for example `-profile slurm,apptainer`, when running on a SLURM cluster. On SLURM systems, the `slurm` profile is recommended because only the FCS-GX steps require high-memory nodes, while the remaining workflow steps can run with ordinary scheduler resources.
-
-## Notes
-
-- NCBI recommends 512 GiB shared memory for FCS-GX with the standard database; running below this can be extremely slow. targetasm requests `--fcs_gx_memory '512 GB'` by default.
-- `targetasm` removes non-target taxonomic contamination, but target-derived organellar contigs may remain and should be handled downstream if nuclear-only assemblies are required.
-- For the downy mildew benchmark, Oomycota was used as the target clade (`--tax_id 4762`) and `stramenopiles` was used for Compleasm QC. For other targets, choose the matching NCBI taxon and Compleasm/BUSCO lineage.
+MIT License. See [LICENSE](LICENSE).
