@@ -29,7 +29,7 @@ nextflow run Yixuan39/targetasm -r 1.0.0 \
   -profile slurm,singularity \
   --input samplesheet.csv \
   --gx_db /dev/shm/fcs-gx-db \
-  --tax_id 4762 \
+  --tax_id 4762 \ # choose your own taxonomy ID
   --quality_library /path/to/compleasm_db \
   --quality_lineage stramenopiles \
   --qc_tool compleasm \
@@ -81,6 +81,3 @@ results/
   pipeline_info/{execution_trace.tsv,software_versions.yml}
 ```
 
-## License
-
-MIT License. See [LICENSE](LICENSE).
