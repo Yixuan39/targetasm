@@ -20,7 +20,7 @@ BUSCO_RE = re.compile(
 
 def write_rows(path: str, rows: list[dict], delimiter: str = ',') -> None:
     with Path(path).open('w', newline='') as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]), delimiter=delimiter)
+        w = csv.DictWriter(f, fieldnames=list(rows[0]), delimiter=delimiter, lineterminator='\n')
         w.writeheader()
         w.writerows(rows)
 
